@@ -69,24 +69,25 @@ d.sub(
 )
 d.save()
 
-# ---------- layout: container for the extra storage buttons ----------
+# ---------- layout: extra storage buttons sit to the right of the path, in the same scroller ----------
 d = Doc(RES + "/layout/fragment_main.xml")
 d.sub(
-    '                    android:visibility="visible" />\n\n                <com.google.android.material.chip.ChipGroup\n                    android:id="@+id/chipGroupPath"',
-    '''                    android:visibility="visible" />
+    '                    app:singleLine="true"/>\n            </LinearLayout>\n        </HorizontalScrollView>',
+    '''                    app:singleLine="true"/>
 
                 <com.google.android.material.chip.ChipGroup
                     android:id="@+id/otherStorageGroup"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
+                    android:layout_marginStart="16dp"
+                    android:layout_marginEnd="8dp"
                     android:orientation="horizontal"
                     android:visibility="gone"
                     app:chipSpacingHorizontal="4dp"
                     app:singleLine="true" />
-
-                <com.google.android.material.chip.ChipGroup
-                    android:id="@+id/chipGroupPath"''',
+            </LinearLayout>
+        </HorizontalScrollView>''',
+    label="storage group layout",
 )
 d.save()
 
@@ -133,8 +134,11 @@ NEW_PATH_CHIP = '''    private fun updateCurrentPathChip() {
 
         updateStorageChips(entries, root)
 
+        // keep the end of the path in view; the storage buttons sit just past it and stay reachable by scrolling
         binding.horizontalScrollView.post {
-            binding.horizontalScrollView.fullScroll(View.FOCUS_RIGHT)
+            val scroller = binding.horizontalScrollView
+            val target = binding.chipGroupPath.right - scroller.width + scroller.paddingRight
+            scroller.scrollTo(if (target > 0) target else 0, 0)
         }
     }
 

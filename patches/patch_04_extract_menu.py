@@ -22,6 +22,7 @@ add_strings([
     ("test_unsupported", "Not supported for multi-volume archives"),
     ("testing_archive", "Testing %1$s&#8230;"),
     ("extract_here_done", "Extracted %1$d archive(s)"),
+    ("archives_selected", "%1$d archives"),
 ])
 
 # ---------------- archive tester ----------------
@@ -147,45 +148,6 @@ object ArchiveTestHelper {
 }
 ''')
 
-# ---------------- action mode menu ----------------
-d = Doc(RES + "/menu/menu_action.xml")
-d.before(
-    '    <item\n        android:id="@+id/m_archive_zip"',
-    '''    <item
-        android:id="@+id/menu_action_extract_here"
-        android:title="@string/extract_here"
-        android:visible="false"
-        app:showAsAction="never" />
-
-    <item
-        android:id="@+id/menu_action_extract_named"
-        android:title="@string/extract_to_archive_folder"
-        android:visible="false"
-        app:showAsAction="never" />
-
-    <item
-        android:id="@+id/menu_action_extract_custom"
-        android:title="@string/extract_custom"
-        android:visible="false"
-        app:showAsAction="never" />
-
-    <item
-        android:id="@+id/menu_action_test"
-        android:title="@string/test_archive"
-        android:visible="false"
-        app:showAsAction="never" />
-
-    <item
-        android:id="@+id/menu_action_compress"
-        android:title="@string/compress_ellipsis"
-        android:visible="false"
-        app:showAsAction="never" />
-
-''',
-    label="menu_action",
-)
-d.save()
-
 # ---------------- FileAdapter: selection survives list refreshes ----------------
 d = Doc(JAVA + "/adapter/FileAdapter.kt")
 d.sub(
@@ -216,6 +178,18 @@ d.sub(
     "        filteredFiles = newFilteredFiles\n\n        if (selectedPaths.isNotEmpty()) {\n            selectedItems.clear()\n            newFilteredFiles.forEachIndexed { index, item ->\n                if (selectedPaths.contains(item.file.absolutePath)) selectedItems.put(index, true)\n            }\n            notifyDataSetChanged()\n        } else {\n            diffResult.dispatchUpdatesTo(this)\n        }\n",
     label="updateFilesAndFilter",
 )
+# a tap on the name of a selected row opens the archive options; only the icon unselects
+d.sub(
+    "                if (mainFragment?.actionMode != null) {\n                    HapticHelper.performContextClick(v)\n                    mainFragment.toggleSelection(position)\n                    if (mainFragment.getSelectedItemCount() == 0) {\n                        mainFragment.actionMode?.finish()\n                    }\n                } else {",
+    "                if (mainFragment?.actionMode != null) {\n                    HapticHelper.performContextClick(v)\n                    if (selectedItems.get(position, false)) {\n                        mainFragment.zxOnSelectedItemTap()\n                    } else {\n                        mainFragment.toggleSelection(position)\n                    }\n                } else {",
+    label="body tap in selection mode",
+)
+# a long press on an already selected row must not unselect it either
+d.sub(
+    "            HapticHelper.performLongPress(v)\n            mainFragment?.startActionMode(position)\n            return true",
+    "            HapticHelper.performLongPress(v)\n            if (mainFragment?.actionMode != null && selectedItems.get(position, false)) return true\n            mainFragment?.startActionMode(position)\n            return true",
+    label="long press in selection mode",
+)
 d.save()
 
 # ---------------- MainFragment ----------------
@@ -223,56 +197,72 @@ ZX_BLOCK = r'''    // ---------------- ZX: archive popup, batch extract, test --
 
     private enum class ZxExtractMode { HERE, NAMED, CUSTOM }
     private enum class ZxOutcome { SUCCESS, FAILED, CANCELLED }
-    private data class ZxResult(val outcome: ZxOutcome, val dir: String? = null)
+    private data class ZxResult(val outcome: ZxOutcome, val dir: String? = null, val message: String? = null)
 
     private var zxBatchActive = false
     private var zxSuppressSnackbar = false
+    private var zxBatchCancelled = false
+    private var zxBatchUi: BatchExtractDialog? = null
 
     private fun zxIsArchiveFile(file: File): Boolean {
         return file.isFile && !MimeTypeHelper.isNonArchive(file)
     }
 
     private fun showArchivePopup(file: File) {
+        zxShowArchiveMenu(listOf(file))
+    }
+
+    // tap on the name of an already selected row while several archives are selected
+    fun zxOnSelectedItemTap() {
+        val files = selectedFiles.toList()
+        if (files.isNotEmpty() && files.all { zxIsArchiveFile(it) }) {
+            zxShowArchiveMenu(files)
+        }
+    }
+
+    private fun zxShowArchiveMenu(files: List<File>) {
         val ctx = context ?: return
-        var anchor: View = binding.recyclerView
-        for (i in 0 until adapter.itemCount) {
-            if (adapter.getItem(i)?.file == file) {
-                binding.recyclerView.findViewHolderForAdapterPosition(i)?.itemView?.let { anchor = it }
-                break
+        if (files.isEmpty()) return
+        val single = files.size == 1
+        val labels = ArrayList<String>()
+        val actions = ArrayList<() -> Unit>()
+        if (single && files[0].extension.lowercase() in listOf("7z", "zip")) {
+            labels.add(getString(R.string.view_archive))
+            actions.add {
+                val fragment = SevenZipFragment.newInstance(files[0].absolutePath)
+                parentFragmentManager.beginTransaction()
+                    .replace(R.id.container, fragment)
+                    .addToBackStack(null)
+                    .commit()
             }
         }
-        val popup = PopupMenu(ctx, anchor)
-        val previewable = file.extension.lowercase() in listOf("7z", "zip")
-        if (previewable) popup.menu.add(0, 1, 0, R.string.view_archive)
-        popup.menu.add(0, 2, 1, R.string.extract_here)
-        popup.menu.add(0, 3, 2, R.string.extract_to_archive_folder)
-        popup.menu.add(0, 4, 3, R.string.extract_custom)
-        popup.menu.add(0, 5, 4, R.string.test_archive)
-        popup.menu.add(0, 6, 5, R.string.compress_ellipsis)
-        popup.setOnMenuItemClickListener { item ->
-            when (item.itemId) {
-                1 -> {
-                    val fragment = SevenZipFragment.newInstance(file.absolutePath)
-                    parentFragmentManager.beginTransaction()
-                        .replace(R.id.container, fragment)
-                        .addToBackStack(null)
-                        .commit()
+        labels.add(getString(R.string.extract_here))
+        actions.add { zxExtractArchives(files, ZxExtractMode.HERE, null) }
+        labels.add(getString(R.string.extract_to_archive_folder))
+        actions.add { zxExtractArchives(files, ZxExtractMode.NAMED, null) }
+        labels.add(getString(R.string.extract_custom))
+        actions.add {
+            if (single) {
+                val file = files[0]
+                if (file.extension.equals("tar", ignoreCase = true)) {
+                    showCompressorArchiveDialog(file.absolutePath, file)
+                } else {
+                    showBottomSheetOptions(file.absolutePath, file)
                 }
-                2 -> zxExtractArchives(listOf(file), ZxExtractMode.HERE, null)
-                3 -> zxExtractArchives(listOf(file), ZxExtractMode.NAMED, null)
-                4 -> {
-                    if (file.extension.equals("tar", ignoreCase = true)) {
-                        showCompressorArchiveDialog(file.absolutePath, file)
-                    } else {
-                        showBottomSheetOptions(file.absolutePath, file)
-                    }
-                }
-                5 -> zxTestArchives(listOf(file))
-                6 -> zxShowCompressChooser(listOf(file))
+            } else {
+                zxPickPathAndExtract(files)
             }
-            true
         }
-        popup.show()
+        labels.add(getString(R.string.test_archive))
+        actions.add { zxTestArchives(files) }
+        labels.add(getString(R.string.compress_ellipsis))
+        actions.add { zxShowCompressChooser(files) }
+
+        val title = if (single) files[0].name else getString(R.string.archives_selected, files.size)
+        MaterialAlertDialogBuilder(ctx, R.style.MaterialDialog)
+            .setTitle(title)
+            .setItems(labels.toTypedArray()) { _, which -> actions.getOrNull(which)?.invoke() }
+            .show()
     }
 
     private fun zxPickPathAndExtract(files: List<File>) {
@@ -314,38 +304,95 @@ ZX_BLOCK = r'''    // ---------------- ZX: archive popup, batch extract, test --
 
     private fun zxExtractArchives(files: List<File>, mode: ZxExtractMode, customDest: String?) {
         if (files.isEmpty() || zxBatchActive) return
+        val hostActivity = activity ?: return
         zxBatchActive = true
-        zxSuppressSnackbar = mode == ZxExtractMode.HERE
+        zxBatchCancelled = false
+        zxSuppressSnackbar = true
+        val ui = BatchExtractDialog(hostActivity, files.map { it.name }) {
+            zxBatchCancelled = true
+            cancelAllServices()
+        }
+        zxBatchUi = ui
+        ui.show()
         viewLifecycleOwner.lifecycleScope.launch {
             var done = 0
+            var failed = 0
+            var cancelled = false
+            var lastDir: String? = null
+            var normalEnd = false
             try {
-                for (file in files) {
+                for ((index, file) in files.withIndex()) {
                     if (!isAdded) break
-                    if (!file.exists() || file.isDirectory) continue
-                    val parent = file.parentFile ?: continue
+                    if (zxBatchCancelled) {
+                        cancelled = true
+                        break
+                    }
+                    ui.markRunning(index)
+                    val parent = file.parentFile
+                    if (!file.exists() || file.isDirectory || parent == null) {
+                        ui.markFailed(index, getString(R.string.batch_file_missing))
+                        failed++
+                        continue
+                    }
                     val dest = if (mode == ZxExtractMode.CUSTOM && !customDest.isNullOrBlank()) customDest else parent.absolutePath
                     val result = zxExtractOne(file, dest)
-                    if (result.outcome == ZxOutcome.CANCELLED) break
-                    if (result.outcome == ZxOutcome.SUCCESS) {
-                        val extractedDir = result.dir
-                        if (mode == ZxExtractMode.HERE && extractedDir != null) {
-                            withContext(Dispatchers.IO) { zxMergeIntoParent(File(extractedDir), parent) }
+                    when (result.outcome) {
+                        ZxOutcome.SUCCESS -> {
+                            val extractedDir = result.dir
+                            if (mode == ZxExtractMode.HERE && extractedDir != null) {
+                                withContext(Dispatchers.IO) { zxMergeIntoParent(File(extractedDir), parent) }
+                            }
+                            lastDir = extractedDir
+                            ui.markDone(index)
+                            done++
                         }
-                        done++
+                        ZxOutcome.FAILED -> {
+                            ui.markFailed(index, result.message ?: getString(R.string.general_error_msg))
+                            failed++
+                        }
+                        ZxOutcome.CANCELLED -> {
+                            ui.markCancelled(index)
+                            cancelled = true
+                        }
                     }
+                    if (cancelled) break
                 }
+                normalEnd = true
             } finally {
                 zxBatchActive = false
                 zxSuppressSnackbar = false
+                zxBatchCancelled = false
+                zxBatchUi = null
+                KeepScreenHelper.setActive(activity, false)
+                if (!normalEnd) ui.dismiss()
             }
-            if (isAdded && mode == ZxExtractMode.HERE && done > 0) {
-                Toast.makeText(requireContext(), getString(R.string.extract_here_done, done), Toast.LENGTH_SHORT).show()
+            if (!isAdded) {
+                ui.dismiss()
+                return@launch
+            }
+            if (failed == 0 && !cancelled) {
+                ui.dismiss()
+                val openDir = lastDir
+                if (files.size == 1 && mode != ZxExtractMode.HERE && !openDir.isNullOrEmpty()) {
+                    Snackbar.make(binding.root, getString(R.string.open_folder), Snackbar.LENGTH_LONG)
+                        .setAnchorView(binding.mainFab)
+                        .setAction(getString(R.string.ok)) {
+                            navigateToPath(openDir)
+                        }
+                        .show()
+                } else {
+                    Toast.makeText(requireContext(), getString(R.string.extract_here_done, done), Toast.LENGTH_SHORT).show()
+                }
+            } else {
+                ui.finish(done, failed, cancelled)
+                ui.show()
             }
         }
     }
 
     private suspend fun zxExtractOne(file: File, destinationPath: String): ZxResult {
         OngoingTaskManager.currentTask.first { it == null || it.status != TaskStatus.RUNNING }
+        ExtractionFileTracker.clear()
 
         val filePath = file.absolutePath
         val twoExt = file.name.split('.').takeLast(2).joinToString(".").lowercase()
@@ -380,7 +427,7 @@ ZX_BLOCK = r'''    // ---------------- ZX: archive popup, batch extract, test --
         var password: String? = null
         if (encrypted) {
             val (proceed, typed) = zxAskPassword(file.name)
-            if (!proceed) return ZxResult(ZxOutcome.CANCELLED)
+            if (!proceed) return ZxResult(ZxOutcome.FAILED, null, getString(R.string.batch_password_skipped))
             password = typed
         }
 
@@ -403,13 +450,15 @@ ZX_BLOCK = r'''    // ---------------- ZX: archive popup, batch extract, test --
         val running = OngoingTaskManager.currentTask.value
         if (running == null || running.status != TaskStatus.RUNNING) {
             waiter.cancel()
-            return ZxResult(ZxOutcome.FAILED)
+            return ZxResult(ZxOutcome.FAILED, null, getString(R.string.general_error_msg))
         }
 
         val event = waiter.await()
         return when (event) {
             is AppEvent.ExtractionComplete -> ZxResult(ZxOutcome.SUCCESS, event.dirPath)
             is AppEvent.ExtractionCancelled -> ZxResult(ZxOutcome.CANCELLED)
+            is AppEvent.ExtractionError -> ZxResult(ZxOutcome.FAILED, null, event.errorMessage)
+            is AppEvent.ExtractionLimitExceeded -> ZxResult(ZxOutcome.FAILED, null, event.errorMessage)
             else -> ZxResult(ZxOutcome.FAILED)
         }
     }
@@ -535,7 +584,9 @@ ZX_BLOCK = r'''    // ---------------- ZX: archive popup, batch extract, test --
 
 for d in each_fragment():
     d.imports([
-        "import androidx.appcompat.widget.PopupMenu",
+        "import com.wirelessalien.zipxtract.helper.BatchExtractDialog",
+        "import com.wirelessalien.zipxtract.helper.ExtractionFileTracker",
+        "import com.wirelessalien.zipxtract.helper.KeepScreenHelper",
         "import kotlinx.coroutines.CoroutineStart",
         "import kotlinx.coroutines.async",
         "import kotlinx.coroutines.flow.first",
@@ -550,57 +601,6 @@ for d in each_fragment():
         "                if (file.extension.equals(\"tar\", ignoreCase = true)) {\n                    showCompressorArchiveDialog(filePath, file)\n                } else {\n                    showBottomSheetOptions(filePath, file)\n                }",
         "                if (!MimeTypeHelper.isNonArchive(file)) {\n                    showArchivePopup(file)\n                } else if (file.extension.equals(\"tar\", ignoreCase = true)) {\n                    showCompressorArchiveDialog(filePath, file)\n                } else {\n                    showBottomSheetOptions(filePath, file)\n                }",
         label="onItemClick",
-    )
-
-    # action mode: archive-only entries
-    d.sub(
-        "                override fun onPrepareActionMode(mode: ActionMode?, menu: Menu?): Boolean {\n                    return true\n                }",
-        '''                override fun onPrepareActionMode(mode: ActionMode?, menu: Menu?): Boolean {
-                    val allArchives = selectedFiles.isNotEmpty() && selectedFiles.all { zxIsArchiveFile(it) }
-                    val archiveIds = intArrayOf(
-                        R.id.menu_action_extract_here,
-                        R.id.menu_action_extract_named,
-                        R.id.menu_action_extract_custom,
-                        R.id.menu_action_test,
-                        R.id.menu_action_compress
-                    )
-                    for (id in archiveIds) menu?.findItem(id)?.isVisible = allArchives
-                    val createIds = intArrayOf(R.id.m_archive_zip, R.id.m_archive_7z, R.id.m_archive_tar)
-                    for (id in createIds) menu?.findItem(id)?.isVisible = !allArchives
-                    return true
-                }''',
-        label="onPrepareActionMode",
-    )
-    d.sub(
-        "                        R.id.menu_action_select_all -> {\n                            selectAllFiles()",
-        '''                        R.id.menu_action_extract_here -> {
-                            zxExtractArchives(selectedFiles.toList(), ZxExtractMode.HERE, null)
-                            true
-                        }
-                        R.id.menu_action_extract_named -> {
-                            zxExtractArchives(selectedFiles.toList(), ZxExtractMode.NAMED, null)
-                            true
-                        }
-                        R.id.menu_action_extract_custom -> {
-                            zxPickPathAndExtract(selectedFiles.toList())
-                            true
-                        }
-                        R.id.menu_action_test -> {
-                            zxTestArchives(selectedFiles.toList())
-                            true
-                        }
-                        R.id.menu_action_compress -> {
-                            zxShowCompressChooser(selectedFiles.toList())
-                            true
-                        }
-                        R.id.menu_action_select_all -> {
-                            selectAllFiles()''',
-        label="onActionItemClicked",
-    )
-    d.sub(
-        "        actionMode?.title = getString(R.string.selection_status_format, selectedItemCount, countLabel, sizeString)\n",
-        "        actionMode?.title = getString(R.string.selection_status_format, selectedItemCount, countLabel, sizeString)\n        actionMode?.invalidate()\n",
-        label="updateActionModeTitle",
     )
 
     # keep selection after extraction, skip snackbar when extracting here

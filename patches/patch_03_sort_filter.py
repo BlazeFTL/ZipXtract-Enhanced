@@ -12,6 +12,12 @@ if already(TAG):
 add_strings([
     ("sort_this_folder_only", "Only for this folder"),
     ("filter_extractable_only", "Hide files that can&#8217;t be extracted"),
+    ("filter_title", "Filter files"),
+    ("filter_description", "Show only archives and folders. Files that can&#8217;t be extracted, such as photos, videos, documents and APKs, are hidden from the list. Nothing is deleted. Turn this off to see every file again."),
+    ("filter_switch_label", "Show only archives and folders"),
+    ("sort_order", "Order"),
+    ("sort_ascending", "Ascending"),
+    ("sort_descending", "Descending"),
 ])
 
 write_new(RES + "/menu/menu_main.xml", '''<?xml version="1.0" encoding="utf-8"?>
@@ -34,32 +40,8 @@ write_new(RES + "/menu/menu_main.xml", '''<?xml version="1.0" encoding="utf-8"?>
 
     <item
         android:id="@+id/menu_sort"
-        android:title="@string/sort_by">
-        <menu>
-            <group
-                android:id="@+id/group_sort_by"
-                android:checkableBehavior="single">
-                <item
-                    android:id="@+id/menu_sort_by_name"
-                    android:title="@string/name" />
-                <item
-                    android:id="@+id/menu_sort_by_size"
-                    android:title="@string/size" />
-                <item
-                    android:id="@+id/menu_sort_by_time_of_creation"
-                    android:title="@string/time_of_creation" />
-                <item
-                    android:id="@+id/menu_sort_by_extension"
-                    android:title="@string/extension" />
-            </group>
-            <group android:id="@+id/group_sort_folder">
-                <item
-                    android:id="@+id/menu_sort_this_folder_only"
-                    android:checkable="true"
-                    android:title="@string/sort_this_folder_only" />
-            </group>
-        </menu>
-    </item>
+        android:title="@string/sort_by"
+        app:showAsAction="never" />
 
     <item
         android:id="@+id/menu_settings"
@@ -92,35 +74,120 @@ write_new(RES + "/drawable/ic_filter_alt.xml", '''<vector xmlns:android="http://
 </vector>
 ''')
 
+write_new(RES + "/layout/dialog_sort.xml", '''<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingStart="24dp"
+    android:paddingTop="8dp"
+    android:paddingEnd="24dp"
+    android:paddingBottom="4dp">
+
+    <RadioGroup
+        android:id="@+id/sortGroup"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <com.google.android.material.radiobutton.MaterialRadioButton
+            android:id="@+id/sortName"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/name" />
+
+        <com.google.android.material.radiobutton.MaterialRadioButton
+            android:id="@+id/sortSize"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/size" />
+
+        <com.google.android.material.radiobutton.MaterialRadioButton
+            android:id="@+id/sortModified"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/time_of_creation" />
+
+        <com.google.android.material.radiobutton.MaterialRadioButton
+            android:id="@+id/sortExtension"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/extension" />
+    </RadioGroup>
+
+    <com.google.android.material.button.MaterialButtonToggleGroup
+        android:id="@+id/orderGroup"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        app:selectionRequired="true"
+        app:singleSelection="true">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/orderAscending"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:maxLines="1"
+            android:text="@string/sort_ascending" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/orderDescending"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:maxLines="1"
+            android:text="@string/sort_descending" />
+    </com.google.android.material.button.MaterialButtonToggleGroup>
+
+    <com.google.android.material.checkbox.MaterialCheckBox
+        android:id="@+id/sortFolderOnly"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="@string/sort_this_folder_only" />
+</LinearLayout>
+''')
+
+write_new(RES + "/layout/dialog_filter.xml", '''<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingStart="24dp"
+    android:paddingTop="8dp"
+    android:paddingEnd="24dp"
+    android:paddingBottom="4dp">
+
+    <TextView
+        android:id="@+id/filterDescription"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/filter_description"
+        android:textAppearance="?attr/textAppearanceBodyMedium"
+        android:textColor="?attr/colorOnSurfaceVariant" />
+
+    <com.google.android.material.materialswitch.MaterialSwitch
+        android:id="@+id/filterSwitch"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:minHeight="48dp"
+        android:text="@string/filter_switch_label" />
+</LinearLayout>
+''')
+
 # ---------------- MainActivity: menu provider ----------------
 d = Doc(JAVA + "/activity/MainActivity.kt")
 NEW_PROVIDER = '''            override fun onPrepareMenu(menu: Menu) {
                 val sp = PreferenceManager.getDefaultSharedPreferences(this@MainActivity)
-                val folder = (supportFragmentManager.findFragmentById(R.id.container) as? MainFragment)?.getCurrentDirPath()
-                val folderOnly = folder != null && sp.getBoolean("sortFolderOnly:$folder", false)
-                val sortBy = (if (folderOnly) sp.getString("sortFolderBy:$folder", null) else null)
-                    ?: sp.getString("sortBy", "SORT_BY_NAME")
-                val ascending = if (folderOnly) sp.getBoolean("sortFolderAsc:$folder", true) else sp.getBoolean("sortAscending", true)
-                val arrow = if (ascending) " \\u2191" else " \\u2193"
-
-                val sortItems = listOf(
-                    Triple(R.id.menu_sort_by_name, "SORT_BY_NAME", R.string.name),
-                    Triple(R.id.menu_sort_by_size, "SORT_BY_SIZE", R.string.size),
-                    Triple(R.id.menu_sort_by_time_of_creation, "SORT_BY_MODIFIED", R.string.time_of_creation),
-                    Triple(R.id.menu_sort_by_extension, "SORT_BY_EXTENSION", R.string.extension)
-                )
-                for ((id, key, titleRes) in sortItems) {
-                    val item = menu.findItem(id) ?: continue
-                    val selected = key == sortBy
-                    item.isChecked = selected
-                    item.title = getString(titleRes) + (if (selected) arrow else "")
-                }
-
-                menu.findItem(R.id.menu_sort_this_folder_only)?.let {
-                    it.isChecked = folderOnly
-                    it.isEnabled = folder != null
-                }
-
                 val hideNonExtractable = sp.getBoolean("hide_non_extractable", false)
                 menu.findItem(R.id.menu_filter_archives)?.setIcon(
                     if (hideNonExtractable) R.drawable.ic_filter_alt else R.drawable.ic_filter_list
@@ -128,87 +195,124 @@ NEW_PROVIDER = '''            override fun onPrepareMenu(menu: Menu) {
             }
 
             override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
-                val id = menuItem.itemId
-                if (id == R.id.menu_search) {
-                    binding.searchView.show()
-                    return true
-                }
-                if (id == R.id.menu_settings) {
-                    startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
-                    return true
-                }
-
-                val sp = PreferenceManager.getDefaultSharedPreferences(this@MainActivity)
-                val fragment = supportFragmentManager.findFragmentById(R.id.container)
-                val mainFragment = fragment as? MainFragment
-                val folder = mainFragment?.getCurrentDirPath()
-
-                fun refreshList() {
-                    if (fragment is MainFragment) {
-                        fragment.updateAdapterWithFullList()
-                    } else if (fragment is ArchiveFragment) {
-                        fragment.updateAdapterWithFullList()
+                when (menuItem.itemId) {
+                    R.id.menu_search -> {
+                        binding.searchView.show()
+                        return true
                     }
-                    invalidateMenu()
+                    R.id.menu_settings -> {
+                        startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
+                        return true
+                    }
+                    R.id.menu_filter_archives -> {
+                        showFilterDialog()
+                        return true
+                    }
+                    R.id.menu_sort -> {
+                        showSortDialog()
+                        return true
+                    }
                 }
+                return false
+            }
+        }, this, Lifecycle.State.RESUMED)
+'''
 
-                if (id == R.id.menu_filter_archives) {
-                    val enable = !sp.getBoolean("hide_non_extractable", false)
-                    sp.edit { putBoolean("hide_non_extractable", enable) }
-                    refreshList()
-                    return true
+ACTIVITY_FUNS = '''    private fun refreshFileList() {
+        val fragment = supportFragmentManager.findFragmentById(R.id.container)
+        if (fragment is MainFragment) {
+            fragment.updateAdapterWithFullList()
+        } else if (fragment is ArchiveFragment) {
+            fragment.updateAdapterWithFullList()
+        }
+        invalidateMenu()
+    }
+
+    private fun showSortDialog() {
+        val sp = PreferenceManager.getDefaultSharedPreferences(this)
+        val folder = (supportFragmentManager.findFragmentById(R.id.container) as? MainFragment)?.getCurrentDirPath()
+        val folderOnlySaved = folder != null && sp.getBoolean("sortFolderOnly:$folder", false)
+        val currentBy = (if (folderOnlySaved) sp.getString("sortFolderBy:$folder", null) else null)
+            ?: sp.getString("sortBy", "SORT_BY_NAME") ?: "SORT_BY_NAME"
+        val currentAsc = if (folderOnlySaved) {
+            sp.getBoolean("sortFolderAsc:$folder", true)
+        } else {
+            sp.getBoolean("sortAscending", true)
+        }
+
+        val dialogBinding = DialogSortBinding.inflate(layoutInflater)
+        dialogBinding.sortGroup.check(
+            when (currentBy) {
+                "SORT_BY_SIZE" -> R.id.sortSize
+                "SORT_BY_MODIFIED" -> R.id.sortModified
+                "SORT_BY_EXTENSION" -> R.id.sortExtension
+                else -> R.id.sortName
+            }
+        )
+        dialogBinding.orderGroup.check(if (currentAsc) R.id.orderAscending else R.id.orderDescending)
+        dialogBinding.sortFolderOnly.isChecked = folderOnlySaved
+        dialogBinding.sortFolderOnly.isEnabled = folder != null
+
+        MaterialAlertDialogBuilder(this, R.style.MaterialDialog)
+            .setTitle(R.string.sort_by)
+            .setView(dialogBinding.root)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.ok) { _, _ ->
+                val newBy = when (dialogBinding.sortGroup.checkedRadioButtonId) {
+                    R.id.sortSize -> "SORT_BY_SIZE"
+                    R.id.sortModified -> "SORT_BY_MODIFIED"
+                    R.id.sortExtension -> "SORT_BY_EXTENSION"
+                    else -> "SORT_BY_NAME"
                 }
-
-                if (id == R.id.menu_sort_this_folder_only) {
-                    if (folder == null) return true
-                    val enable = !sp.getBoolean("sortFolderOnly:$folder", false)
-                    sp.edit {
-                        if (enable) {
-                            putBoolean("sortFolderOnly:$folder", true)
-                            putString("sortFolderBy:$folder", sp.getString("sortBy", "SORT_BY_NAME"))
-                            putBoolean("sortFolderAsc:$folder", sp.getBoolean("sortAscending", true))
-                        } else {
+                val newAsc = dialogBinding.orderGroup.checkedButtonId != R.id.orderDescending
+                val folderOnly = folder != null && dialogBinding.sortFolderOnly.isChecked
+                sp.edit {
+                    if (folderOnly) {
+                        putBoolean("sortFolderOnly:$folder", true)
+                        putString("sortFolderBy:$folder", newBy)
+                        putBoolean("sortFolderAsc:$folder", newAsc)
+                    } else {
+                        if (folder != null) {
                             remove("sortFolderOnly:$folder")
                             remove("sortFolderBy:$folder")
                             remove("sortFolderAsc:$folder")
                         }
-                    }
-                    refreshList()
-                    return true
-                }
-
-                val newBy = when (id) {
-                    R.id.menu_sort_by_name -> "SORT_BY_NAME"
-                    R.id.menu_sort_by_size -> "SORT_BY_SIZE"
-                    R.id.menu_sort_by_time_of_creation -> "SORT_BY_MODIFIED"
-                    R.id.menu_sort_by_extension -> "SORT_BY_EXTENSION"
-                    else -> return false
-                }
-                val folderOnly = folder != null && sp.getBoolean("sortFolderOnly:$folder", false)
-                val currentBy = (if (folderOnly) sp.getString("sortFolderBy:$folder", null) else null)
-                    ?: sp.getString("sortBy", "SORT_BY_NAME")
-                val currentAsc = if (folderOnly) sp.getBoolean("sortFolderAsc:$folder", true) else sp.getBoolean("sortAscending", true)
-                // tapping the active sort flips its direction
-                val newAsc = if (newBy == currentBy) !currentAsc else currentAsc
-                sp.edit {
-                    if (folderOnly) {
-                        putString("sortFolderBy:$folder", newBy)
-                        putBoolean("sortFolderAsc:$folder", newAsc)
-                    } else {
                         putString("sortBy", newBy)
                         putBoolean("sortAscending", newAsc)
                     }
                 }
-                refreshList()
-                return true
+                refreshFileList()
             }
-        }, this, Lifecycle.State.RESUMED)
+            .show()
+    }
+
+    private fun showFilterDialog() {
+        val sp = PreferenceManager.getDefaultSharedPreferences(this)
+        val dialogBinding = DialogFilterBinding.inflate(layoutInflater)
+        dialogBinding.filterSwitch.isChecked = sp.getBoolean("hide_non_extractable", false)
+
+        MaterialAlertDialogBuilder(this, R.style.MaterialDialog)
+            .setTitle(R.string.filter_title)
+            .setView(dialogBinding.root)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.ok) { _, _ ->
+                sp.edit { putBoolean("hide_non_extractable", dialogBinding.filterSwitch.isChecked) }
+                refreshFileList()
+            }
+            .show()
+    }
+
 '''
 d.sub_re(
     r"            override fun onPrepareMenu\(menu: Menu\) \{.*?        \}, this, Lifecycle\.State\.RESUMED\)\n",
     NEW_PROVIDER,
     label="menu provider",
 )
+d.imports([
+    "import com.wirelessalien.zipxtract.databinding.DialogSortBinding",
+    "import com.wirelessalien.zipxtract.databinding.DialogFilterBinding",
+])
+d.before("    private fun setupSearchView() {\n", ACTIVITY_FUNS, label="activity sort/filter funs")
 d.save()
 
 # ---------------- MainFragment ----------------
