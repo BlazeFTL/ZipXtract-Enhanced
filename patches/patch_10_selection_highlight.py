@@ -12,9 +12,6 @@ write_new(RES + "/drawable/zx_item_selected.xml", '''<?xml version="1.0" encodin
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
     <solid android:color="?attr/colorPrimaryContainer" />
-    <stroke
-        android:width="1.5dp"
-        android:color="?attr/colorPrimary" />
     <corners android:radius="8dp" />
 </shape>
 ''')
