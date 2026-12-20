@@ -50,7 +50,7 @@ d.sub(
     "                val onContainerColor = ContextCompat.getColor(context, R.color.file_on_folder_container)\n"
     "                cardView.setCardBackgroundColor(containerColor)\n"
     "                fileIcon.setImageResource(R.drawable.ic_folder)\n",
-    "                val containerColor = resolveThemeColor(context, com.google.android.material.R.attr.colorPrimary)\n"
+    "                val containerColor = resolveThemeColor(context, androidx.appcompat.R.attr.colorPrimary)\n"
     "                val onContainerColor = resolveThemeColor(context, com.google.android.material.R.attr.colorOnPrimary)\n"
     "                cardView.setCardBackgroundColor(containerColor)\n"
     "                fileIcon.setImageResource(R.drawable.zx_ic_mt_folder)\n",
