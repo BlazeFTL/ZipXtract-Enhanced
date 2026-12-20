@@ -2,10 +2,40 @@ name: Build Patched APK
 
 on:
   workflow_dispatch:
+    inputs:
+      release:
+        description: Publish GitHub release
+        type: boolean
+        default: false
+      bump:
+        description: Bump version (1.0.9 -> 1.1.0)
+        type: boolean
+        default: false
+      optimize:
+        description: Optimize size (R8, resource shrink, PNG)
+        type: boolean
+        default: true
+      arm64_only:
+        description: arm64-v8a only (drops 32-bit devices)
+        type: boolean
+        default: false
   push:
     paths:
       - 'patches/**'
       - '.github/workflows/build-patched.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-patched
+  cancel-in-progress: false
+
+env:
+  KS_FILE: .github/keystore/zipxtract.p12
+  KS_PASS: zipxtract
+  KS_ALIAS: zipxtract
+  GH_REPO: ${{ github.repository }}
 
 jobs:
   build:
@@ -13,51 +43,140 @@ jobs:
     steps:
       - name: Get the source
         uses: actions/checkout@v5
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
-
-      - name: Apply patches
-        run: python3 patches/apply_all.py
+          fetch-depth: 0
 
       - name: Set up JDK 21
         uses: actions/setup-java@v5
         with:
-          distribution: 'temurin'
+          distribution: temurin
           java-version: '21'
+          cache: gradle
 
-      - name: Cache Gradle dependencies
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-
+      - name: Options
+        run: |
+          flag() { [ "$1" = "true" ] && echo true || echo false; }
+          echo "RELEASE=$(flag '${{ github.event.inputs.release }}')" >> "$GITHUB_ENV"
+          echo "BUMP=$(flag '${{ github.event.inputs.bump }}')" >> "$GITHUB_ENV"
+          echo "ARM64=$(flag '${{ github.event.inputs.arm64_only }}')" >> "$GITHUB_ENV"
+          if [ '${{ github.event.inputs.optimize }}' = "false" ]; then
+            echo "OPTIMIZE=false" >> "$GITHUB_ENV"
+          else
+            echo "OPTIMIZE=true" >> "$GITHUB_ENV"
+          fi
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x ./gradlew
+      - name: Version
+        run: |
+          cur=1.0.0
+          if [ -f VERSION ]; then cur=$(tr -d ' \r\nv' < VERSION); fi
+          [[ "$cur" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || cur=1.0.0
+          if [ "$BUMP" = true ]; then
+            IFS=. read -r ma mi pa <<< "$cur"
+            pa=$((pa + 1))
+            if [ "$pa" -gt 9 ]; then pa=0; mi=$((mi + 1)); fi
+            if [ "$mi" -gt 9 ]; then mi=0; ma=$((ma + 1)); fi
+            cur="$ma.$mi.$pa"
+          fi
+          echo "VERSION=$cur" >> "$GITHUB_ENV"
+          echo "Version: $cur"
+
+      - name: Apply patches
+        run: python3 patches/apply_all.py
+
+      - name: Configure build
+        run: |
+          G=app/build.gradle
+          if [ "$OPTIMIZE" = true ]; then
+            sed -i -E 's/(minifyEnabled|shrinkResources)[[:space:]]+false/\1 true/' "$G"
+            sudo apt-get update -qq && sudo apt-get install -y -qq optipng \
+              && find app/src -name '*.png' ! -name '*.9.png' -exec optipng -quiet -o2 -strip all {} + \
+              || echo "::warning::PNG optimization skipped"
+          else
+            sed -i -E 's/(minifyEnabled|shrinkResources)[[:space:]]+true/\1 false/' "$G"
+          fi
+          if [ "$ARM64" = true ]; then
+            sed -i 's/abiFilters "armeabi-v7a", "arm64-v8a"/abiFilters "arm64-v8a"/' "$G"
+            grep -q 'abiFilters "arm64-v8a"$' "$G" || echo "::warning::abiFilters line not found"
+          fi
+          grep -nE 'minifyEnabled|shrinkResources|abiFilters' "$G"
+
+      - name: Changelog
+        run: |
+          G=app/build.gradle
+          up_name=$(sed -nE 's/^[[:space:]]*versionName[[:space:]]+"([^"]+)".*/\1/p' "$G" | head -1)
+          up_code=$(sed -nE 's/^[[:space:]]*versionCode[[:space:]]+([0-9]+).*/\1/p' "$G" | head -1)
+          prev=$(git tag --list 'v*' --sort=-v:refname | grep -vx "v$VERSION" | head -1 || true)
+          if [ -n "$prev" ]; then range="$prev..HEAD"; else range="HEAD"; fi
+          changes=$(git log "$range" --no-merges -n 40 --invert-grep --grep='^chore: bump version' --pretty='- %s (%h)' || true)
+          patches=$(for f in patches/patch_*.py; do n=$(basename "$f" .py); n=${n#patch_*_}; n=${n//_/ }; echo "- ${n^}"; done)
+          if [ "$OPTIMIZE" = true ]; then opt="optimized (R8 + resource shrink)"; else opt="unoptimized"; fi
+          if [ "$ARM64" = true ]; then abi="arm64-v8a"; else abi="arm64-v8a, armeabi-v7a"; fi
+          {
+            echo "## ZipXtract v$VERSION"
+            echo
+            echo "**Upstream version:** $up_name (code $up_code)"
+            echo
+            echo "**Build:** $opt, $abi"
+            echo
+            echo "### Patches"
+            echo "$patches"
+            echo
+            if [ -n "$prev" ]; then echo "### Changes since $prev"; else echo "### Changes"; fi
+            if [ -n "$changes" ]; then echo "$changes"; else echo "- No changes"; fi
+          } > "$RUNNER_TEMP/changelog.md"
+          cat "$RUNNER_TEMP/changelog.md" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build release APK (foss)
-        run: ./gradlew assemblefossRelease --no-daemon
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assemblefossRelease --no-daemon --stacktrace
 
       - name: Sign APK
-        id: sign_app
-        uses: r0adkll/sign-android-release@v1
-        with:
-          releaseDirectory: app/build/outputs/apk/foss/release
-          signingKeyBase64: ${{ secrets.KEYSTORE_FILE }}
-          alias: ${{ secrets.KEY_ALIAS }}
-          keyStorePassword: ${{ secrets.KEYSTORE_PASSWORD }}
-          keyPassword: ${{ secrets.KEY_PASSWORD }}
-        env:
-          BUILD_TOOLS_VERSION: "35.0.0"
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          BT=${BT%/}
+          src=$(find app/build/outputs/apk/foss/release -name '*.apk' | head -1)
+          [ -n "$src" ] || { echo "::error::No APK found"; exit 1; }
+          name="ZipXtract-v$VERSION"
+          if [ "$ARM64" = true ]; then name="$name-arm64"; fi
+          mkdir -p "$RUNNER_TEMP/out"
+          out="$RUNNER_TEMP/out/$name.apk"
+          "$BT/zipalign" -p -f 4 "$src" "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" sign \
+            --ks "$KS_FILE" --ks-type PKCS12 \
+            --ks-pass "pass:$KS_PASS" --ks-key-alias "$KS_ALIAS" --key-pass "pass:$KS_PASS" \
+            --out "$out" "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" verify --print-certs "$out" | head -3
+          ls -l "$out"
+          echo "APK=$out" >> "$GITHUB_ENV"
 
       - name: Upload APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: ZipXtract-patched
-          path: ${{ steps.sign_app.outputs.signedReleaseFile }}
+          path: ${{ env.APK }}
+          archive: false
+          if-no-files-found: error
+
+      - name: Save version
+        if: env.BUMP == 'true'
+        run: |
+          git reset --hard -q
+          git clean -fdq
+          git pull --rebase -q origin "$GITHUB_REF_NAME"
+          echo "$VERSION" > VERSION
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add VERSION
+          git commit -q -m "chore: bump version to $VERSION"
+          git push -q origin "HEAD:refs/heads/$GITHUB_REF_NAME"
+
+      - name: Release
+        if: env.RELEASE == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete "v$VERSION" --cleanup-tag -y >/dev/null 2>&1 || true
+          gh release create "v$VERSION" "$APK" \
+            --title "ZipXtract v$VERSION" \
+            --notes-file "$RUNNER_TEMP/changelog.md" \
+            --target "$(git rev-parse HEAD)"
