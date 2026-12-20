@@ -286,7 +286,7 @@ class BatchExtractDialog(
     }
 
     private fun errorColor(): Int {
-        return MaterialColors.getColor(activity, com.google.android.material.R.attr.colorError, 0)
+        return MaterialColors.getColor(activity, androidx.appcompat.R.attr.colorError, 0)
     }
 }
 ''')
