@@ -92,7 +92,7 @@
 
 ## Install
 
-1. Download the APK from [Releases](https://github.com/BlazeFTL/ZipXtract-Enhanced/releases/latest). The `arm64` build is for 64-bit devices only.
+1. Download the APK from [Releases](https://github.com/BlazeFTL/ZipXtract-Enhanced/releases/latest). If there are several, use `arm64-v8a` for most phones, `armeabi-v7a` for 32-bit devices, or `universal` if unsure.
 2. Install it and allow file access.
 
 It installs **alongside** the original ZipXtract and has no internet permission.
@@ -109,7 +109,7 @@ Fork, open **Actions → Build Patched APK → Run workflow**, then pick:
 | Publish GitHub release | Creates a release with an auto-generated changelog |
 | Bump version | `1.0.0 → … → 1.0.9 → 1.1.0` |
 | Optimize size | R8, resource shrinking, PNG optimization, native symbol stripping |
-| arm64-v8a only | Smaller APK without 32-bit support |
+| Separate APKs | `arm64-v8a`, `armeabi-v7a` and `universal` |
 
 The APK is uploaded directly, not zipped. No secrets are needed, and every build uses the same signing key.
 

@@ -15,8 +15,8 @@ on:
         description: Optimize size (R8, resource shrink, PNG)
         type: boolean
         default: true
-      arm64_only:
-        description: arm64-v8a only (drops 32-bit devices)
+      split:
+        description: Separate arm64 and arm7 APKs (plus universal)
         type: boolean
         default: false
   push:
@@ -58,7 +58,7 @@ jobs:
           flag() { [ "$1" = "true" ] && echo true || echo false; }
           echo "RELEASE=$(flag '${{ github.event.inputs.release }}')" >> "$GITHUB_ENV"
           echo "BUMP=$(flag '${{ github.event.inputs.bump }}')" >> "$GITHUB_ENV"
-          echo "ARM64=$(flag '${{ github.event.inputs.arm64_only }}')" >> "$GITHUB_ENV"
+          echo "SPLIT=$(flag '${{ github.event.inputs.split }}')" >> "$GITHUB_ENV"
           if [ '${{ github.event.inputs.optimize }}' = "false" ]; then
             echo "OPTIMIZE=false" >> "$GITHUB_ENV"
           else
@@ -102,10 +102,6 @@ jobs:
           else
             sed -i -E 's/(minifyEnabled|shrinkResources)[[:space:]]+true/\1 false/' "$G"
           fi
-          if [ "$ARM64" = true ]; then
-            sed -i 's/abiFilters "armeabi-v7a", "arm64-v8a"/abiFilters "arm64-v8a"/' "$G"
-            grep -q 'abiFilters "arm64-v8a"$' "$G" || echo "::warning::abiFilters line not found"
-          fi
           grep -nE 'versionName|versionCode|minifyEnabled|shrinkResources|abiFilters' "$G"
 
       - name: Changelog
@@ -117,7 +113,7 @@ jobs:
             | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | grep -vx "v$VERSION" | sort -V | tail -1 || true)
           git rev-parse -q --verify "refs/tags/$prev" >/dev/null || prev=""
           if [ "$OPTIMIZE" = true ]; then opt="optimized (R8, resource shrink, PNG, native strip)"; else opt="unoptimized"; fi
-          if [ "$ARM64" = true ]; then abi="arm64-v8a"; else abi="arm64-v8a, armeabi-v7a"; fi
+          if [ "$SPLIT" = true ]; then abi="arm64-v8a, armeabi-v7a, universal"; else abi="universal (arm64-v8a, armeabi-v7a)"; fi
           {
             echo "## ZipXtract Enhanced v$VERSION"
             echo
@@ -153,23 +149,50 @@ jobs:
           BT=${BT%/}
           src=$(find app/build/outputs/apk/foss/release -name '*.apk' | head -1)
           [ -n "$src" ] || { echo "::error::No APK found"; exit 1; }
-          name="ZipXtract-v$VERSION"
-          if [ "$ARM64" = true ]; then name="$name-arm64"; fi
           mkdir -p "$RUNNER_TEMP/out"
-          out="$RUNNER_TEMP/out/$name.apk"
-          "$BT/zipalign" -p -f 4 "$src" "$RUNNER_TEMP/aligned.apk"
-          "$BT/apksigner" sign \
-            --ks "$KS_FILE" --ks-type PKCS12 \
-            --ks-pass "pass:$KS_PASS" --ks-key-alias "$KS_ALIAS" --key-pass "pass:$KS_PASS" \
-            --out "$out" "$RUNNER_TEMP/aligned.apk"
-          "$BT/apksigner" verify --print-certs "$out" | head -3
-          ls -l "$out"
-          echo "APK=$out" >> "$GITHUB_ENV"
+          sign() {
+            "$BT/zipalign" -p -f 4 "$1" "$RUNNER_TEMP/aligned.apk"
+            "$BT/apksigner" sign \
+              --ks "$KS_FILE" --ks-type PKCS12 \
+              --ks-pass "pass:$KS_PASS" --ks-key-alias "$KS_ALIAS" --key-pass "pass:$KS_PASS" \
+              --out "$2" "$RUNNER_TEMP/aligned.apk"
+            "$BT/apksigner" verify --print-certs "$2" | head -3
+            ls -l "$2"
+          }
+          base="$RUNNER_TEMP/out/ZipXtract-v$VERSION"
+          if [ "$SPLIT" = true ]; then
+            for abi in arm64-v8a armeabi-v7a; do
+              cp "$src" "$RUNNER_TEMP/$abi.apk"
+              zip -qd "$RUNNER_TEMP/$abi.apk" 'lib/*' -x "lib/$abi/*"
+              sign "$RUNNER_TEMP/$abi.apk" "$base-$abi.apk"
+            done
+            echo "APK_ARM64=$base-arm64-v8a.apk" >> "$GITHUB_ENV"
+            echo "APK_ARM7=$base-armeabi-v7a.apk" >> "$GITHUB_ENV"
+            base="$base-universal"
+          fi
+          sign "$src" "$base.apk"
+          echo "APK=$base.apk" >> "$GITHUB_ENV"
 
       - name: Upload APK
         uses: actions/upload-artifact@v7
         with:
           path: ${{ env.APK }}
+          archive: false
+          if-no-files-found: error
+
+      - name: Upload APK (arm64-v8a)
+        if: env.SPLIT == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ env.APK_ARM64 }}
+          archive: false
+          if-no-files-found: error
+
+      - name: Upload APK (armeabi-v7a)
+        if: env.SPLIT == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ env.APK_ARM7 }}
           archive: false
           if-no-files-found: error
 
@@ -193,7 +216,7 @@ jobs:
         run: |
           gh release delete "v$VERSION" --cleanup-tag -y >/dev/null 2>&1 || true
           git push -q origin ":refs/tags/v$VERSION" >/dev/null 2>&1 || true
-          gh release create "v$VERSION" "$APK" \
+          gh release create "v$VERSION" "$RUNNER_TEMP"/out/*.apk \
             --title "ZipXtract Enhanced v$VERSION" \
             --notes-file "$RUNNER_TEMP/changelog.md" \
             --target "$(git rev-parse HEAD)"
