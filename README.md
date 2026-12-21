@@ -1,114 +1,129 @@
-# ZipXtract
+<p align="center">
+  <img src=".github/assets/banner.png" alt="ZipXtract Enhanced" width="100%">
+</p>
 
-[![GitHub release](https://img.shields.io/github/v/release/WirelessAlien/ZipXtract)](https://github.com/WirelessAlien/ZipXtract/releases/latest)
-[![GitHub license](https://img.shields.io/github/license/WirelessAlien/ZipXtract)](https://github.com/WirelessAlien/ZipXtract/blob/master/License)
-[![GitHub Repo stars](https://img.shields.io/github/stars/WirelessAlien/ZipXtract)](https://img.shields.io/github/stars/WirelessAlien/ZipXtract)
-[![GitHub all releases](https://img.shields.io/github/downloads/WirelessAlien/ZipXtract/total)](https://img.shields.io/github/downloads/WirelessAlien/ZipXtract/total)
-![IzzyOnDroid](https://img.shields.io/endpoint?url=https://apt.izzysoft.de/fdroid/api/v1/shield/com.wirelessalien.zipxtract)
+<p align="center">
+  <a href="https://github.com/BlazeFTL/ZipXtract-Enhanced/releases/latest"><img src="https://img.shields.io/github/v/release/BlazeFTL/ZipXtract-Enhanced?style=for-the-badge&label=Release&color=1E76D2" alt="Release"></a>
+  <a href="https://github.com/BlazeFTL/ZipXtract-Enhanced/releases"><img src="https://img.shields.io/github/downloads/BlazeFTL/ZipXtract-Enhanced/total?style=for-the-badge&label=Downloads&color=00897B" alt="Downloads"></a>
+  <img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 7.0+">
+  <a href="License"><img src="https://img.shields.io/badge/License-GPL--3.0-607D8B?style=for-the-badge" alt="GPL-3.0"></a>
+</p>
 
-Read this in other languages: [العربية](docs/README.ar.md), [Български](docs/README.bg.md), [Deutsch](docs/README.de.md), [Bahasa Indonesia](docs/README.id.md), [한국어](docs/README.ko-KR.md), [Русский](docs/README.ru.md), [தமிழ்](docs/README.ta-IN.md), [Türkçe](docs/README.tr-TR.md), [Українська](docs/README.uk.md), [简体中文](docs/README.zh-Hans.md)
+<p align="center">
+  A fork of <a href="https://github.com/WirelessAlien/ZipXtract">ZipXtract</a> with a cleaner file manager, faster archive actions and deeper theming.
+</p>
 
-
-ZipXtract is a fully open-source Android application designed for comprehensive archive management. It allows you to effortlessly extract and create a wide variety of archive files directly on your device.
-
-## Key Features
-
-### Comprehensive Extraction Capabilities
-*   **Wide Format Support:** RAR (including RAR5 and multi-volume), ZIP (password-protected and split), 7z (password-protected and multi-volume), TAR, GZ, BZ2, XZ, ZST, ISO, CAB, DEB, RPM, DMG, WIM, CHM, LZ4, Brotli (BR), Lzip, JAR, and many more.
-*   **Encrypted Archives:** Handles password-protected ZIP and 7z files.
-*   **Multi-Volume Archives:** Seamlessly extracts multi-volume RAR and 7z archives.
-*   **Split Archives:** Support for extracting split ZIP files.
-*   **File timestamps:** Extracted file timestamps match what was stored in the archive file.
-
-### Flexible Archive Creation
-*   **Popular Formats:** Create ZIP, 7z and TAR archives (with multiple type of compression support).
-*   **Encryption Options:** Secure your archives with password protection for ZIP and 7z formats.
-*   **Split Archives:** Create split ZIP archives for easier sharing of large files.
+<p align="center">
+  <a href="https://github.com/BlazeFTL/ZipXtract-Enhanced/releases/latest"><img src="https://img.shields.io/badge/Download-Latest_APK-1E76D2?style=for-the-badge&logo=github&logoColor=white" alt="Download" height="44"></a>
+</p>
 
 ## Screenshots
 
-<table>
-  <tr>
-    <td><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/Screenshot1.png" alt="Screenshot 1" width="200" /></td>
-    <td><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/Screenshot2.png" alt="Screenshot 2" width="200" /></td>
-    <td><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/Screenshot3.png" alt="Screenshot 3" width="200" /></td>
-    <td><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/Screenshot4.png" alt="Screenshot 4" width="200" /></td>
-    <td><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/Screenshot5.png" alt="Screenshot 5" width="200" /></td>
-    <td><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/Screenshot6.png" alt="Screenshot 6" width="200" /></td>
-    <td><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/Screenshot7.png" alt="Screenshot 7" width="200" /></td>
-    <td><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/Screenshot8.png" alt="Screenshot 8" width="200" /></td>
-  </tr>
+<table align="center">
+<tr>
+<td align="center"><img src=".github/assets/multi-select.webp" width="200" alt="Multi-select"></td>
+<td align="center"><img src=".github/assets/archive-menu.webp" width="200" alt="Archive actions"></td>
+<td align="center"><img src=".github/assets/batch-menu.webp" width="200" alt="Batch actions"></td>
+<td align="center"><img src=".github/assets/home.webp" width="200" alt="SD card switching"></td>
+</tr>
+<tr>
+<td align="center"><sub><b>Multi-select</b></sub></td>
+<td align="center"><sub><b>Archive actions</b></sub></td>
+<td align="center"><sub><b>Batch actions</b></sub></td>
+<td align="center"><sub><b>SD card switching</b></sub></td>
+</tr>
+<tr>
+<td align="center"><img src=".github/assets/settings.webp" width="200" alt="Settings"></td>
+<td align="center"><img src=".github/assets/accent.webp" width="200" alt="Accent colors"></td>
+<td align="center"><img src=".github/assets/sort.webp" width="200" alt="Sorting"></td>
+<td align="center"><img src=".github/assets/filter.webp" width="200" alt="Archive filter"></td>
+</tr>
+<tr>
+<td align="center"><sub><b>Settings</b></sub></td>
+<td align="center"><sub><b>Accent colors</b></sub></td>
+<td align="center"><sub><b>Sorting</b></sub></td>
+<td align="center"><sub><b>Archive filter</b></sub></td>
+</tr>
 </table>
 
-## Installation
+## What’s enhanced
 
-Get ZipXtract from your preferred source:
+<table>
+<tr>
+<td width="64" align="center"><img src=".github/assets/ic-extract.svg" width="40" alt=""></td>
+<td><b>One-tap archive actions</b><br>View, Extract here, Extract to <code>./&lt;Archive name&gt;/</code>, custom Extract, Test and Compress.</td>
+</tr>
+<tr>
+<td width="64" align="center"><img src=".github/assets/ic-progress.svg" width="40" alt=""></td>
+<td><b>Batch extraction</b><br>One dialog for the whole queue, with progress per archive, current file, failures and Keep screen on.</td>
+</tr>
+<tr>
+<td width="64" align="center"><img src=".github/assets/ic-select.svg" width="40" alt=""></td>
+<td><b>Archive testing and clear selection</b><br>Check archives for errors without extracting. Selected rows are easy to spot.</td>
+</tr>
+<tr>
+<td width="64" align="center"><img src=".github/assets/ic-storage.svg" width="40" alt=""></td>
+<td><b>Storage chips</b><br>Switch between internal storage, SD card and other removable volumes.</td>
+</tr>
+<tr>
+<td width="64" align="center"><img src=".github/assets/ic-sort.svg" width="40" alt=""></td>
+<td><b>Sort and filter</b><br>By name, size, date or extension, globally or per folder. Optionally show only archives and folders.</td>
+</tr>
+<tr>
+<td width="64" align="center"><img src=".github/assets/ic-thumbs.svg" width="40" alt=""></td>
+<td><b>Real previews</b><br>APK icons, PDF first page, video frames and audio cover art, plus compact folder and archive icons.</td>
+</tr>
+<tr>
+<td width="64" align="center"><img src=".github/assets/ic-palette.svg" width="40" alt=""></td>
+<td><b>Theming</b><br>System wallpaper colors or 15 accents, with optional accent-tinted background.</td>
+</tr>
+<tr>
+<td width="64" align="center"><img src=".github/assets/ic-size.svg" width="40" alt=""></td>
+<td><b>Your size</b><br>UI scale from 75% to 150% and six row sizes.</td>
+</tr>
+</table>
 
-| Source                                                                                                                               | Notes (Features)                                     |
-| :----------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------- |
-| [<img src="https://github.com/WirelessAlien/ZipXtract/assets/121420261/3857dcf6-8560-4b1a-bfcd-0e12afa18b95" alt="Get it on GitHub" height="60">](https://github.com/WirelessAlien/ZipXtract/releases) | **Full Version:** Includes all features (RAR, 7z). |
-| [<img src="https://gitlab.com/IzzyOnDroid/repo/-/raw/master/assets/IzzyOnDroid.png" alt="Get it on IzzyOnDroid" height="60">](https://apt.izzysoft.de/fdroid/index/apk/com.wirelessalien.zipxtract/) | **Full Version:** Includes all features (RAR, 7z). |
+## Formats
 
-## How to Use
+| | |
+|---|---|
+| **Extract** | ZIP (incl. split), RAR/RAR5 (incl. multi-volume), 7z, TAR, GZ, BZ2, XZ, ZST, ISO, CAB, DEB, RPM, DMG, WIM, CHM, LZ4, Brotli, Lzip, JAR and more |
+| **Create** | ZIP, 7z, TAR (several compression types), password protection for ZIP and 7z, split ZIP |
 
-Here are some general tips for managing archives with ZipXtract:
+## Install
 
-*   **Selecting Files/Folders:** Long-press on files and folders, or tap their icons, to select them for archiving or other operations.
-*   **Extraction Options:** Click on an archive file to open the extraction menu, where you can choose your desired extraction path and settings.
-*   **"Open With" and "Share" Behavior:** Files opened with ZipXtract via the Android "Open With" and "Share" menu are, by default, extracted to `Internal Storage/ZipXtract/`. You can customize this path in the app's settings.
-*   **Default Paths:** When archiving or extracting from within the app, the default output location is the parent directory of the source file(s). This can also be changed in the app settings.
+1. Download the APK from [Releases](https://github.com/BlazeFTL/ZipXtract-Enhanced/releases/latest). The `arm64` build is for 64-bit devices only.
+2. Install it and allow file access.
 
-## App Permissions & Privacy
+It installs **alongside** the original ZipXtract and has no internet permission.
 
-ZipXtract requires the following permissions:
-*   **Read and Write Storage Permission:** For Android 10 and below.
-*   **Manage External Storage Permission:** For Android 11 and above.
+> [!IMPORTANT]
+> The signing key is stored in this public repository, so a matching signature does not prove who built an APK. Install only APKs from this repository’s Releases.
 
-The application **does not require internet permission**, ensuring your files are processed locally on your device.
+## Build it yourself
 
-For more details, please read our [Privacy Policy](https://sites.google.com/view/privacy-policy-zipxtract/home).
+Fork, open **Actions → Build Patched APK → Run workflow**, then pick:
 
-## Contributing
+| Option | Effect |
+|---|---|
+| Publish GitHub release | Creates a release with an auto-generated changelog |
+| Bump version | `1.0.0 → … → 1.0.9 → 1.1.0` |
+| Optimize size | R8, resource shrinking, PNG optimization, native symbol stripping |
+| arm64-v8a only | Smaller APK without 32-bit support |
 
-We welcome contributions to make ZipXtract even better! Here’s how you can help:
+The APK is uploaded directly, not zipped. No secrets are needed, and every build uses the same signing key.
 
-1.  **Fork the Repository.**
-2.  **Create a New Branch:** `git checkout -b feature/YourAmazingFeature`
-3.  **Commit Your Changes:** `git commit -m 'Add some AmazingFeature'`
-4.  **Push to the Branch:** `git push origin feature/YourAmazingFeature`
-5.  **Open a Pull Request.**
+## How this fork stays up to date
 
-### Report Bugs or Request Features
-Found a bug or have an idea for a new feature? Please open an issue on our [GitHub Issues page](https://github.com/WirelessAlien/ZipXtract/issues).
+All app changes live in [`patches/`](patches) as Python scripts and are applied at build time, so upstream code stays untouched.
 
-### Translate ZipXtract
+**Sync Upstream** runs every Monday (or manually). It takes the latest upstream code, keeps this fork’s README, patches and workflows, and stops if a patch no longer applies.
 
-<a href="https://hosted.weblate.org/engage/zipxtract/">
-<img src="https://hosted.weblate.org/widget/zipxtract/translate/multi-auto.svg" alt="Translation status" />
-</a>
+> [!TIP]
+> On a new fork, enable workflows once in the **Actions** tab. Edit app code only through `patches/`.
 
-## License
+## Credits
 
-This project is licensed under the GNU General Public License v3.0. See the [LICENSE](https://github.com/WirelessAlien/ZipXtract/blob/master/LICENSE) file for details.
+Built on [ZipXtract](https://github.com/WirelessAlien/ZipXtract) by [WirelessAlien](https://github.com/WirelessAlien). Please consider [supporting the original author](https://ko-fi.com/I2I01JN1GG).
 
-## Acknowledgements
-
-The app icon vector by <a href="https://www.figma.com/community/file/1166831539721848736?ref=svgrepo.com" target="_blank">Solar Icons</a> in CC Attribution License via <a href="https://www.svgrepo.com/" target="_blank">SVG Repo</a>
-
-
-## Donate
-
-If you find ZipXtract useful, please consider supporting its development:
-
-
-<noscript><a href="https://liberapay.com/WirelessAlien/donate"><img alt="Donate using Liberapay" src="https://liberapay.com/assets/widgets/donate.svg"></a></noscript>  
-
-[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/I2I01JN1GG)
-
-<a href="https://www.paypal.me/WirelessAlien">
-  <img src="https://github.com/user-attachments/assets/d2b47113-80e3-40f7-aeb1-a4e07c56c2ef" alt="paypal" width="100" />
-</a>
-
-## Contact
-
-For any inquiries or feedback, please open an issue on the [GitHub repository](https://github.com/WirelessAlien/ZipXtract/issues).
+Licensed under [GPL-3.0](License).

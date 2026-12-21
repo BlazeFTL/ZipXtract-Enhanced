@@ -79,6 +79,9 @@ jobs:
           fi
           echo "VERSION=$cur" >> "$GITHUB_ENV"
           echo "Version: $cur"
+          G=app/build.gradle
+          echo "UP_NAME=$(sed -nE 's/^[[:space:]]*versionName[[:space:]]+"([^"]+)".*/\1/p' "$G" | head -1)" >> "$GITHUB_ENV"
+          echo "UP_CODE=$(sed -nE 's/^[[:space:]]*versionCode[[:space:]]+([0-9]+).*/\1/p' "$G" | head -1)" >> "$GITHUB_ENV"
 
       - name: Apply patches
         run: python3 patches/apply_all.py
@@ -86,7 +89,12 @@ jobs:
       - name: Configure build
         run: |
           G=app/build.gradle
+          IFS=. read -r ma mi pa <<< "$VERSION"
+          code=$((10#$ma * 100 + 10#$mi * 10 + 10#$pa))
+          sed -i -E "s/^([[:space:]]*versionName[[:space:]]+)\"[^\"]*\"/\1\"$VERSION\"/; s/^([[:space:]]*versionCode[[:space:]]+)[0-9]+/\1$code/" "$G"
+          grep -q "versionName \"$VERSION\"" "$G" || { echo "::error::Could not set versionName"; exit 1; }
           if [ "$OPTIMIZE" = true ]; then
+            sed -i '/keepDebugSymbols += \[/,/\]/d' "$G"
             sed -i -E 's/(minifyEnabled|shrinkResources)[[:space:]]+false/\1 true/' "$G"
             sudo apt-get update -qq && sudo apt-get install -y -qq optipng \
               && find app/src -name '*.png' ! -name '*.9.png' -exec optipng -quiet -o2 -strip all {} + \
@@ -98,31 +106,39 @@ jobs:
             sed -i 's/abiFilters "armeabi-v7a", "arm64-v8a"/abiFilters "arm64-v8a"/' "$G"
             grep -q 'abiFilters "arm64-v8a"$' "$G" || echo "::warning::abiFilters line not found"
           fi
-          grep -nE 'minifyEnabled|shrinkResources|abiFilters' "$G"
+          grep -nE 'versionName|versionCode|minifyEnabled|shrinkResources|abiFilters' "$G"
 
       - name: Changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          G=app/build.gradle
-          up_name=$(sed -nE 's/^[[:space:]]*versionName[[:space:]]+"([^"]+)".*/\1/p' "$G" | head -1)
-          up_code=$(sed -nE 's/^[[:space:]]*versionCode[[:space:]]+([0-9]+).*/\1/p' "$G" | head -1)
-          prev=$(git tag --list 'v*' --sort=-v:refname | grep -vx "v$VERSION" | head -1 || true)
-          if [ -n "$prev" ]; then range="$prev..HEAD"; else range="HEAD"; fi
-          changes=$(git log "$range" --no-merges -n 40 --invert-grep --grep='^chore: bump version' --pretty='- %s (%h)' || true)
-          patches=$(for f in patches/patch_*.py; do n=$(basename "$f" .py); n=${n#patch_*_}; n=${n//_/ }; echo "- ${n^}"; done)
-          if [ "$OPTIMIZE" = true ]; then opt="optimized (R8 + resource shrink)"; else opt="unoptimized"; fi
+          title() { local n; n=$(basename "$1" .py); n=${n#patch_*_}; n=${n//_/ }; echo "${n^}"; }
+          prev=$(gh release list --limit 100 --json tagName -q '.[].tagName' 2>/dev/null \
+            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | grep -vx "v$VERSION" | sort -V | tail -1 || true)
+          git rev-parse -q --verify "refs/tags/$prev" >/dev/null || prev=""
+          if [ "$OPTIMIZE" = true ]; then opt="optimized (R8, resource shrink, PNG, native strip)"; else opt="unoptimized"; fi
           if [ "$ARM64" = true ]; then abi="arm64-v8a"; else abi="arm64-v8a, armeabi-v7a"; fi
           {
-            echo "## ZipXtract v$VERSION"
+            echo "## ZipXtract Enhanced v$VERSION"
             echo
-            echo "**Upstream version:** $up_name (code $up_code)"
-            echo
-            echo "**Build:** $opt, $abi"
-            echo
-            echo "### Patches"
-            echo "$patches"
-            echo
-            if [ -n "$prev" ]; then echo "### Changes since $prev"; else echo "### Changes"; fi
-            if [ -n "$changes" ]; then echo "$changes"; else echo "- No changes"; fi
+            echo "**Upstream:** $UP_NAME (code $UP_CODE) | **Build:** $opt | **ABI:** $abi"
+            if [ -n "$prev" ]; then
+              patched=$(git diff --name-status --no-renames "$prev" HEAD -- 'patches/patch_*.py' | while read -r st f; do
+                case $st in A) w=Added ;; D) w=Removed ;; *) w=Updated ;; esac
+                echo "- $w: $(title "$f")"
+              done)
+              upstream=$(git log "$prev..HEAD" --first-parent --grep='^chore: sync upstream' --pretty=%b | grep '^- ' | head -40 || true)
+              own=$(git log "$prev..HEAD" --first-parent --no-merges -n 40 --invert-grep \
+                --grep='^chore:' --grep='^Add files via upload' --pretty='- %s (%h)')
+              if [ -n "$patched" ]; then printf '\n### Patches\n%s\n' "$patched"; fi
+              if [ -n "$upstream" ]; then printf '\n### From upstream\n%s\n' "$upstream"; fi
+              if [ -n "$own" ]; then printf '\n### Changes\n%s\n' "$own"; fi
+              if [ -z "$patched$upstream$own" ]; then printf '\nRebuild, no source changes.\n'; fi
+              printf '\n**Full changelog:** %s/%s/compare/%s...v%s\n' "$GITHUB_SERVER_URL" "$GH_REPO" "$prev" "$VERSION"
+            else
+              printf '\n### Patches\n'
+              for f in patches/patch_*.py; do echo "- $(title "$f")"; done
+            fi
           } > "$RUNNER_TEMP/changelog.md"
           cat "$RUNNER_TEMP/changelog.md" >> "$GITHUB_STEP_SUMMARY"
 
@@ -176,7 +192,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete "v$VERSION" --cleanup-tag -y >/dev/null 2>&1 || true
+          git push -q origin ":refs/tags/v$VERSION" >/dev/null 2>&1 || true
           gh release create "v$VERSION" "$APK" \
-            --title "ZipXtract v$VERSION" \
+            --title "ZipXtract Enhanced v$VERSION" \
             --notes-file "$RUNNER_TEMP/changelog.md" \
             --target "$(git rev-parse HEAD)"

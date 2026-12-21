@@ -1,0 +1,93 @@
+name: Sync Upstream
+
+on:
+  schedule:
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Force (ignore patch failures and direct edits)
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream
+
+env:
+  UPSTREAM: https://github.com/WirelessAlien/ZipXtract.git
+  UPSTREAM_BRANCH: master
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Sync
+        env:
+          FORCE: ${{ github.event.inputs.force }}
+        run: |
+          # Result = upstream tree + fork-owned paths, so README never conflicts
+          # and upstream workflows never come back.
+          KEEP=(.github patches README.md VERSION)
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch -q --no-tags "$UPSTREAM" "$UPSTREAM_BRANCH"
+          new=$(git rev-parse FETCH_HEAD)
+
+          base=$(git merge-base HEAD "$new" || true)
+          old=$(cat .github/upstream-sha 2>/dev/null || true)
+          if [ -n "$old" ] && git cat-file -e "$old^{commit}" 2>/dev/null; then
+            if [ -z "$base" ] || git merge-base --is-ancestor "$base" "$old"; then base=$old; fi
+          fi
+          if [ "$base" = "$new" ]; then
+            echo "Already up to date" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          if [ -n "$base" ]; then
+            exclude=()
+            for p in "${KEEP[@]}"; do exclude+=(":(exclude)$p"); done
+            edited=$(git diff --name-only "$base" HEAD -- . "${exclude[@]}")
+            if [ -n "$edited" ] && [ "$FORCE" != true ]; then
+              echo "::error::Upstream files edited directly; syncing would overwrite them. Move edits to patches/ or run with Force."
+              echo "$edited"
+              exit 1
+            fi
+          fi
+
+          export GIT_INDEX_FILE="$RUNNER_TEMP/sync.index"
+          git read-tree "$new"
+          git rm -rqf --cached --ignore-unmatch -- "${KEEP[@]}"
+          git ls-tree -r HEAD -- "${KEEP[@]}" | git update-index --index-info
+          blob=$(echo "$new" | git hash-object -w --stdin)
+          git update-index --add --cacheinfo "100644,$blob,.github/upstream-sha"
+          tree=$(git write-tree)
+          unset GIT_INDEX_FILE
+
+          check=$(mktemp -d)
+          git archive "$tree" | tar -x -C "$check"
+          if ! (cd "$check" && python3 patches/apply_all.py); then
+            echo "::error::A patch no longer applies to the new upstream (see log above)"
+            [ "$FORCE" = true ] || exit 1
+          fi
+
+          {
+            echo "chore: sync upstream ${new:0:7}"
+            echo
+            if [ -n "$base" ]; then range="$base..$new"; else range="$new"; fi
+            git log --no-merges -n 40 --pretty='- %s (%h)' "$range"
+          } > "$RUNNER_TEMP/msg"
+
+          push() {
+            git push -q origin "$(git commit-tree "$tree" "$@" -F "$RUNNER_TEMP/msg"):refs/heads/$GITHUB_REF_NAME"
+          }
+          # A merge is rejected when upstream touched workflow files; fall back to one plain commit.
+          push -p HEAD -p "$new" || push -p HEAD
+          cat "$RUNNER_TEMP/msg" >> "$GITHUB_STEP_SUMMARY"
