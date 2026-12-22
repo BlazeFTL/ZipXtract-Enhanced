@@ -31,19 +31,21 @@ write_new(JAVA + "/helper/ExtractionFileTracker.kt", '''package com.wirelessalie
 
 import java.io.File
 
-/** Path of the file the running extraction is writing right now. Read by the progress dialogs. */
+/** Path inside the archive of the file being written right now. Read by the progress dialogs. */
 object ExtractionFileTracker {
 
     @Volatile
     private var currentPath: String? = null
 
-    fun set(file: File?) {
-        currentPath = file?.path
+    fun set(root: File, file: File) {
+        val path = file.path.removePrefix(root.path).trimStart('/')
+        if (path.isNotEmpty()) currentPath = path
     }
 
     fun setEntry(baseDir: File, entryName: String?) {
         if (entryName.isNullOrBlank()) return
-        currentPath = File(baseDir, entryName).path
+        val entry = File(entryName)
+        set(baseDir, if (entry.isAbsolute) entry else File(baseDir, entryName))
     }
 
     fun get(): String? = currentPath
@@ -130,7 +132,7 @@ import com.wirelessalien.zipxtract.databinding.DialogBatchExtractBinding
 import com.wirelessalien.zipxtract.databinding.ItemBatchExtractBinding
 import java.io.File
 
-/** One dialog for a whole extraction queue: a progress row per archive, the current file, failures. */
+/** One dialog for a whole extraction queue: a progress row per pending archive with its current file, failures. */
 class BatchExtractDialog(
     private val activity: Activity,
     private val names: List<String>,
@@ -167,10 +169,8 @@ class BatchExtractDialog(
             rows.add(row)
             states.add(RowState.WAITING)
         }
-        binding.batchScroll.maxHeightPx = (activity.resources.displayMetrics.heightPixels * 0.36f).toInt()
+        binding.batchScroll.maxHeightPx = (activity.resources.displayMetrics.heightPixels * 0.48f).toInt()
         binding.batchTitle.text = activity.getString(R.string.extraction_ongoing)
-        binding.batchFilePath.text = ""
-        binding.batchFileName.text = activity.getString(R.string.batch_preparing)
         binding.batchKeepScreen.isChecked = KeepScreenHelper.isEnabled(activity)
         binding.batchKeepScreen.setOnCheckedChangeListener { _, checked ->
             KeepScreenHelper.onToggle(activity, checked)
@@ -209,6 +209,7 @@ class BatchExtractDialog(
         if (index !in rows.indices) return
         runningIndex = index
         states[index] = RowState.RUNNING
+        ExtractionFileTracker.clear()
         val row = rows[index]
         row.rowProgress.progress = 0
         row.rowStatus.text = "0%"
@@ -217,8 +218,9 @@ class BatchExtractDialog(
         } else {
             activity.getString(R.string.extraction_ongoing)
         }
-        binding.batchFilePath.text = ""
-        binding.batchFileName.text = activity.getString(R.string.batch_preparing)
+        row.rowFilePath.visibility = View.GONE
+        row.rowFileName.text = activity.getString(R.string.batch_preparing)
+        row.rowFileName.visibility = View.VISIBLE
         binding.batchScroll.post {
             binding.batchScroll.smoothScrollTo(0, row.root.top)
         }
@@ -238,6 +240,8 @@ class BatchExtractDialog(
         states[index] = RowState.DONE
         rows[index].rowProgress.progress = 100
         rows[index].rowStatus.text = activity.getString(R.string.batch_done)
+        hideFile(index)
+        rows[index].root.visibility = View.GONE
     }
 
     fun markFailed(index: Int, message: String) {
@@ -249,12 +253,14 @@ class BatchExtractDialog(
         row.rowStatus.text = activity.getString(R.string.batch_failed)
         row.rowError.text = message
         row.rowError.visibility = View.VISIBLE
+        hideFile(index)
     }
 
     fun markCancelled(index: Int) {
         if (index !in rows.indices) return
         states[index] = RowState.SKIPPED
         rows[index].rowStatus.text = activity.getString(R.string.batch_cancelled_row)
+        hideFile(index)
     }
 
     fun finish(done: Int, failed: Int, cancelled: Boolean) {
@@ -262,6 +268,7 @@ class BatchExtractDialog(
         runningIndex = -1
         handler.removeCallbacks(fileTicker)
         for (i in rows.indices) {
+            hideFile(i)
             if (states[i] == RowState.WAITING) {
                 states[i] = RowState.SKIPPED
                 rows[i].rowStatus.text = activity.getString(R.string.batch_skipped)
@@ -272,17 +279,25 @@ class BatchExtractDialog(
             failed > 0 -> activity.getString(R.string.batch_failed_summary, done, failed)
             else -> activity.getString(R.string.batch_done_summary, done)
         }
-        binding.batchCurrentGroup.visibility = View.GONE
         binding.batchKeepScreen.visibility = View.GONE
         binding.cancelButton.visibility = View.GONE
         binding.backgroundButton.text = activity.getString(R.string.close)
     }
 
     private fun updateFile(path: String?) {
-        if (path.isNullOrEmpty()) return
+        val index = runningIndex
+        if (path.isNullOrEmpty() || index !in rows.indices || states[index] != RowState.RUNNING) return
         val file = File(path)
-        binding.batchFilePath.text = file.parent ?: ""
-        binding.batchFileName.text = file.name
+        val row = rows[index]
+        val folder = file.parent
+        row.rowFilePath.text = folder?.let { "$it/" } ?: ""
+        row.rowFilePath.visibility = if (folder == null) View.GONE else View.VISIBLE
+        row.rowFileName.text = file.name
+    }
+
+    private fun hideFile(index: Int) {
+        rows[index].rowFilePath.visibility = View.GONE
+        rows[index].rowFileName.visibility = View.GONE
     }
 
     private fun errorColor(): Int {
@@ -325,40 +340,12 @@ write_new(RES + "/layout/dialog_batch_extract.xml", '''<?xml version="1.0" encod
             android:orientation="vertical" />
     </com.wirelessalien.zipxtract.helper.MaxHeightScrollView>
 
-    <LinearLayout
-        android:id="@+id/batchCurrentGroup"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="24dp"
-        android:layout_marginTop="16dp"
-        android:layout_marginEnd="24dp"
-        android:orientation="vertical">
-
-        <TextView
-            android:id="@+id/batchFilePath"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:ellipsize="start"
-            android:singleLine="true"
-            android:textAppearance="?attr/textAppearanceBodySmall"
-            android:textColor="?attr/colorOnSurfaceVariant" />
-
-        <TextView
-            android:id="@+id/batchFileName"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:ellipsize="middle"
-            android:singleLine="true"
-            android:textAppearance="?attr/textAppearanceBodyMedium" />
-    </LinearLayout>
-
     <com.google.android.material.checkbox.MaterialCheckBox
         android:id="@+id/batchKeepScreen"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginStart="16dp"
-        android:layout_marginTop="4dp"
+        android:layout_marginTop="12dp"
         android:layout_marginEnd="24dp"
         android:text="@string/keep_screen_on" />
 
@@ -434,6 +421,27 @@ write_new(RES + "/layout/item_batch_extract.xml", '''<?xml version="1.0" encodin
         android:indeterminate="false"
         android:max="100"
         android:progress="0" />
+
+    <TextView
+        android:id="@+id/rowFilePath"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:ellipsize="start"
+        android:singleLine="true"
+        android:textAppearance="?attr/textAppearanceBodySmall"
+        android:textColor="?attr/colorOnSurfaceVariant"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/rowFileName"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:ellipsize="middle"
+        android:singleLine="true"
+        android:textAppearance="?attr/textAppearanceBodySmall"
+        android:visibility="gone" />
 
     <TextView
         android:id="@+id/rowError"
@@ -602,17 +610,17 @@ d = Doc(SERVICE + "/ExtractArchiveService.kt")
 d.imports([IMP])
 d.sub(
     '                                throw IOException("Zip Slip detected: $entryPath")\n                            }\n\n                            val lastModifiedTime = if (ArchiveEntry.mtimeIsSet(entry)) {',
-    '                                throw IOException("Zip Slip detected: $entryPath")\n                            }\n                            ExtractionFileTracker.set(outputFile)\n\n                            val lastModifiedTime = if (ArchiveEntry.mtimeIsSet(entry)) {',
+    '                                throw IOException("Zip Slip detected: $entryPath")\n                            }\n                            ExtractionFileTracker.set(destinationDir, outputFile)\n\n                            val lastModifiedTime = if (ArchiveEntry.mtimeIsSet(entry)) {',
     label="libarchive entry",
 )
 d.sub(
     '                            throw IOException("Zip Slip detected: ${entry.name}")\n                        }\n\n                        if (entry.isDirectory) {\n                            outputFile.mkdirs()\n                            val lastModified = if (entry.lastModifiedDate.time > 0)',
-    '                            throw IOException("Zip Slip detected: ${entry.name}")\n                        }\n                        ExtractionFileTracker.set(outputFile)\n\n                        if (entry.isDirectory) {\n                            outputFile.mkdirs()\n                            val lastModified = if (entry.lastModifiedDate.time > 0)',
+    '                            throw IOException("Zip Slip detected: ${entry.name}")\n                        }\n                        ExtractionFileTracker.set(destinationDir, outputFile)\n\n                        if (entry.isDirectory) {\n                            outputFile.mkdirs()\n                            val lastModified = if (entry.lastModifiedDate.time > 0)',
     label="zip entry",
 )
 d.sub(
     '                        throw IOException("Zip Slip detected: ${entry.name}")\n                    }\n\n                    if (entry.isDirectory) {\n                        outputFile.mkdirs()\n                        val lastModified = if (entry.modTime.time > 0)',
-    '                        throw IOException("Zip Slip detected: ${entry.name}")\n                    }\n                    ExtractionFileTracker.set(outputFile)\n\n                    if (entry.isDirectory) {\n                        outputFile.mkdirs()\n                        val lastModified = if (entry.modTime.time > 0)',
+    '                        throw IOException("Zip Slip detected: ${entry.name}")\n                    }\n                    ExtractionFileTracker.set(destinationDir, outputFile)\n\n                    if (entry.isDirectory) {\n                        outputFile.mkdirs()\n                        val lastModified = if (entry.modTime.time > 0)',
     label="tar entry",
 )
 d.sub(
@@ -627,7 +635,7 @@ d.sub(
 )
 d.sub(
     "            this.currentUnpackedFile = targetFile\n\n            if (isDir) {",
-    "            this.currentUnpackedFile = targetFile\n            ExtractionFileTracker.set(targetFile)\n\n            if (isDir) {",
+    "            this.currentUnpackedFile = targetFile\n            ExtractionFileTracker.set(dstDir, targetFile)\n\n            if (isDir) {",
     label="7z entry",
 )
 d.save()
@@ -637,7 +645,7 @@ for name in ("ExtractRarService", "ExtractMultipart7zService"):
     d.imports([IMP])
     d.sub(
         "            this.currentUnpackedFile = targetFile\n\n            if (isDir) {",
-        "            this.currentUnpackedFile = targetFile\n            ExtractionFileTracker.set(targetFile)\n\n            if (isDir) {",
+        "            this.currentUnpackedFile = targetFile\n            ExtractionFileTracker.set(dstDir, targetFile)\n\n            if (isDir) {",
         label=name + " entry",
     )
     d.save()
@@ -655,7 +663,7 @@ d = Doc(SERVICE + "/ExtractCsArchiveService.kt")
 d.imports([IMP])
 d.sub(
     '                        throw IOException("Zip Slip detected: ${entry.name}")\n                    }\n\n                    if (entry.isDirectory) {\n                        outputFile.mkdirs()',
-    '                        throw IOException("Zip Slip detected: ${entry.name}")\n                    }\n                    ExtractionFileTracker.set(outputFile)\n\n                    if (entry.isDirectory) {\n                        outputFile.mkdirs()',
+    '                        throw IOException("Zip Slip detected: ${entry.name}")\n                    }\n                    ExtractionFileTracker.set(destinationDir, outputFile)\n\n                    if (entry.isDirectory) {\n                        outputFile.mkdirs()',
     label="cs entry",
 )
 d.save()
